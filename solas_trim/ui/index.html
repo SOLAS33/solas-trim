@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solas Trim</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23102C30'/%3E%3Crect x='6' y='8' width='20' height='4' rx='1.5' fill='%23CDE8E2'/%3E%3Crect x='6' y='14' width='20' height='4' rx='1.5' fill='%23CDE8E2'/%3E%3Crect x='6' y='20' width='12' height='4' rx='1.5' fill='%23F0B24A'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><b>Solas Trim</b><span class="ver" id="ver"></span></div>
+  <div class="tools">
+    <button class="ghost sm" id="histBtn" title="Earlier renames, and undo">History</button>
+    <button class="ghost sm" id="quitBtn" title="Close Solas Trim">Close</button>
+  </div>
+</header>
+
+<main id="main">
+  <section class="intro">
+    <p class="eyebrow">Paths too long for Windows</p>
+    <h1>Find long paths and shorten their folders</h1>
+    <p class="lede">Windows struggles with any path of 260 characters or more: files won't open, copy, back up or sync. Solas Trim finds every path close to that limit and suggests shorter folder names to bring them back under it. File names are never changed. Nothing is renamed until you've checked every new name.</p>
+  </section>
+
+  <section class="card" aria-labelledby="h-src">
+    <h2 id="h-src">1. What to check</h2>
+    <div class="row">
+      <input id="source" type="text" spellcheck="false" placeholder="A folder, e.g. D:\Shared, or a zip file, e.g. D:\Old projects.zip" aria-label="Folder or zip file">
+      <button id="pickFolder">Folder…</button>
+      <button id="pickZip">Zip file…</button>
+    </div>
+    <div id="zipOpts" class="zipopts" hidden>
+      <label for="extractTo">Where it will be extracted <span class="muted small">(the length counts from here)</span></label>
+      <input id="extractTo" type="text" spellcheck="false" aria-describedby="zipHelp">
+      <p class="muted small" id="zipHelp">Password-protected zips work too, and no password is needed: a zip keeps its names unlocked, so only the names are changed and the locked files are copied across untouched. The original zip is kept as a backup.</p>
+    </div>
+    <div class="settings">
+      <label>Limit <span class="pill" title="The classic Windows limit for a whole path">260 characters</span></label>
+      <label for="pct">Bring paths down to <input id="pct" type="number" min="50" max="100" step="1" value="90" class="num">% of the limit <span class="muted" id="tgt">= 234 characters</span></label>
+      <label for="minlen">Shortest folder name <input id="minlen" type="number" min="3" max="60" value="8" class="num"> characters</label>
+    </div>
+    <div class="row end"><button class="primary" id="scanBtn">Scan</button></div>
+    <div id="prog" class="prog" hidden><div class="bar"><i id="progBar"></i></div><p class="small muted" id="progText"></p><button class="ghost sm" id="stopBtn">Stop</button></div>
+  </section>
+
+  <section id="results" hidden>
+    <div class="tiles" id="tiles"></div>
+
+    <section class="card" aria-labelledby="h-plan">
+      <div class="head"><h2 id="h-plan">2. Folders to shorten</h2><span class="muted small" id="planNote"></span></div>
+      <p class="muted small">The gentlest change that fits is used: tidy spaces, then drop little words, then abbreviate (Department → Dept), then trim. Type over any new name to change it, or keep the folder as it is.</p>
+      <div class="tablewrap"><table class="plan"><thead><tr><th>Folder</th><th>New name</th><th class="r">Saves</th><th class="r">Long paths helped</th><th></th></tr></thead><tbody id="planBody"></tbody></table></div>
+      <p class="empty muted" id="planEmpty" hidden>Nothing needs shortening. Every path is within the target.</p>
+    </section>
+
+    <section class="card" aria-labelledby="h-long">
+      <div class="head"><h2 id="h-long">3. Long paths</h2><label class="small inline"><input type="checkbox" id="onlyStill"> Only those still too long</label></div>
+      <div class="tablewrap"><table class="long"><thead><tr><th>Path</th><th class="r">Now</th><th class="r">After</th></tr></thead><tbody id="longBody"></tbody></table></div>
+      <p class="muted small" id="longMore"></p>
+    </section>
+
+    <section class="card go" aria-labelledby="h-go">
+      <h2 id="h-go">4. Rename</h2>
+      <label class="inline"><input type="checkbox" id="okGo"> I've checked the new folder names</label>
+      <div class="row end"><button class="primary" id="goBtn" disabled>Rename folders</button></div>
+      <div id="done" class="done" hidden></div>
+    </section>
+  </section>
+</main>
+
+<aside class="drawer" id="drawer" hidden aria-labelledby="h-hist">
+  <div class="drawer-in">
+    <div class="head"><h2 id="h-hist">History</h2><button class="ghost sm" id="drawerClose">Close</button></div>
+    <p class="muted small">Every run is recorded as it happens. Undo puts the folder names back, or puts the original zip back.</p>
+    <ul class="runs" id="runs"></ul>
+  </div>
+</aside>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
