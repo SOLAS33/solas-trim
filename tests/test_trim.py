@@ -40,6 +40,7 @@ def wait(app, secs=30):
     return app.job.result
 
 
+OUT = r"C:\Users\someone\Documents\Out"
 LONG = ["International Engineering Department Documents and Correspondence",
         "Project Management Information for the Construction Programme 2024",
         "Technical Specifications and Drawings Received from Suppliers",
@@ -211,7 +212,7 @@ class Zips(unittest.TestCase):
         make_zip(zp)
         # mark every entry encrypted, as a password-protected zip's are: the bytes must come across unchanged
         with open(zp, "r+b") as f:
-            ents, _ = ZR._central(f)
+            ents, _, _ = ZR._central(f)
             for e in ents:
                 f.seek(e["fields"][16] + 6)
                 f.write((e["fields"][3] | 1).to_bytes(2, "little"))
@@ -255,6 +256,118 @@ class Zips(unittest.TestCase):
             name = z.namelist()[0]
             self.assertNotEqual(name, "/".join(LONG) + "/report.txt")
             self.assertEqual(z.read(name), b"classified " * 20)
+
+    def test_zip64_with_over_65535_entries(self):
+        d = fresh("zip64many")
+        zp = os.path.join(d, "Many.zip")
+        with zipfile.ZipFile(zp, "w", zipfile.ZIP_STORED) as z:
+            for i in range(66000):
+                z.writestr("/".join(LONG) + f"/f{i}.txt", "x")
+        with open(zp, "rb") as f:
+            self.assertTrue(ZR._eocd(f)[4])                       # it really is a Zip64 archive
+        t = C.scan_zip(zp, OUT)
+        self.assertEqual(len(t.entries), 66000)
+        C.plan(t, 260, 60)
+        res = C.apply_zip(t)
+        self.assertEqual(res["renamed"], 66000)
+        with zipfile.ZipFile(zp) as z:
+            names = z.namelist()
+            self.assertEqual(len(names), 66000)
+            self.assertNotIn("/".join(LONG) + "/f0.txt", names)
+            self.assertEqual(z.read(names[-1]), b"x")
+            self.assertIsNone(z.testzip())
+
+    def test_zip64_streamed_with_data_descriptors(self):
+        """Written to a stream that can't seek, as zip tools that stream do: each entry is followed by a
+        Zip64 data descriptor (8-byte sizes), which must come across exactly."""
+        class Stream:
+            def __init__(self, f):
+                self.f = f
+            def write(self, b):
+                return self.f.write(b)
+            def flush(self):
+                self.f.flush()
+        d = fresh("zip64stream")
+        zp = os.path.join(d, "Streamed.zip")
+        with open(zp, "wb") as raw:
+            with zipfile.ZipFile(Stream(raw), "w", zipfile.ZIP_DEFLATED) as z:
+                for i, body in enumerate([b"alpha " * 500, b"beta " * 700, b""]):
+                    with z.open(zipfile.ZipInfo("/".join(LONG) + f"/doc{i}.txt"), "w", force_zip64=True) as w:
+                        w.write(body)
+        with open(zp, "rb") as f:
+            ents, _, _ = ZR._central(f)
+        self.assertTrue(all(e["fields"][3] & 0x08 for e in ents))   # descriptors really are there
+        t = C.scan_zip(zp, OUT)
+        C.plan(t, 260, 60)
+        C.apply_zip(t)
+        with zipfile.ZipFile(zp) as z:
+            self.assertIsNone(z.testzip())
+            got = sorted(z.read(n) for n in z.namelist())
+        self.assertEqual(got, sorted([b"alpha " * 500, b"beta " * 700, b""]))
+
+    def test_aes_zip64_still_opens_with_its_password(self):
+        try:
+            import pyzipper
+        except ImportError:
+            self.skipTest("pyzipper isn't installed")
+        d = fresh("zipaes64")
+        zp = os.path.join(d, "Secret64.zip")
+        with pyzipper.AESZipFile(zp, "w", compression=pyzipper.ZIP_DEFLATED, encryption=pyzipper.WZ_AES) as z:
+            z.setpassword(b"s3cret")
+            for i in range(66000):
+                z.writestr("/".join(LONG) + f"/r{i}.txt", f"secret {i}")
+        t = C.scan_zip(zp, OUT)
+        self.assertEqual(t.encrypted, 66000)
+        C.plan(t, 260, 60)
+        C.apply_zip(t)
+        with pyzipper.AESZipFile(zp) as z:
+            z.setpassword(b"s3cret")
+            names = z.namelist()
+            self.assertEqual(len(names), 66000)
+            self.assertEqual(z.read(names[12345]), b"secret 12345")
+
+    @unittest.skipUnless(os.environ.get("SOLAS_TRIM_BIG"), "set SOLAS_TRIM_BIG to a folder to run the 4.5 GB test")
+    def test_a_real_archive_over_4_gb(self):
+        d = os.path.join(os.environ["SOLAS_TRIM_BIG"], "solas-trim-big")
+        shutil.rmtree(d, ignore_errors=True)
+        os.makedirs(d)
+        zp = os.path.join(d, "Big.zip")
+        block = os.urandom(1 << 20)
+        with zipfile.ZipFile(zp, "w", zipfile.ZIP_STORED, allowZip64=True) as z:
+            with z.open(zipfile.ZipInfo("/".join(LONG) + "/huge.bin"), "w", force_zip64=True) as w:
+                for _ in range(4400):                              # 4.4 GB: a file over 4 GB...
+                    w.write(block)
+            z.writestr("/".join(LONG) + "/after.txt", "after the 4 GB mark")   # ...and one starting past 4 GB
+        self.assertGreater(os.path.getsize(zp), 1 << 32)
+        t = C.scan_zip(zp, OUT)
+        C.plan(t, 260, 60)
+        seen = []
+        res = C.apply_zip(t, lambda stage, done, total: seen.append(stage))
+        self.assertIn("Writing", seen)
+        self.assertIn("Checking", seen)
+        with zipfile.ZipFile(zp) as z:
+            info = {i.filename.split("/")[-1]: i for i in z.infolist()}
+            self.assertEqual(info["huge.bin"].file_size, 4400 << 20)
+            self.assertGreater(info["after.txt"].header_offset, 1 << 32)
+            self.assertEqual(z.read(info["after.txt"]), b"after the 4 GB mark")
+            self.assertNotIn(LONG[0], info["after.txt"].filename)
+        shutil.rmtree(d, ignore_errors=True)
+
+    def test_too_little_free_space_is_refused_before_writing(self):
+        d = fresh("zipspace")
+        zp = os.path.join(d, "Archive.zip")
+        make_zip(zp)
+        t = C.scan_zip(zp, OUT)
+        C.plan(t, 260, 60)
+        real = shutil.disk_usage
+        try:
+            ZR.shutil.disk_usage = lambda p: real(p)._replace(free=10)
+            with self.assertRaises(ZR.ZipProblem) as cm:
+                C.apply_zip(t)
+            self.assertIn("room", str(cm.exception))
+        finally:
+            ZR.shutil.disk_usage = real
+        self.assertEqual(sorted(os.listdir(d)), ["Archive.zip"])      # nothing left behind
 
     def test_not_a_zip_is_refused_cleanly(self):
         d = fresh("notzip")

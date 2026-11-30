@@ -355,7 +355,7 @@ def apply_folder(t, progress=None, cancel=None):
     return {"run": os.path.basename(jpath), "renamed": done, "failed": len(failed), "failures": failed[:50]}
 
 
-def apply_zip(t, progress=None):
+def apply_zip(t, progress=None, cancel=None):
     """Write the zip again with the new folder names. The original is kept beside it as a backup."""
     from . import ziprename as ZR
 
@@ -372,7 +372,12 @@ def apply_zip(t, progress=None):
     jpath = _journal_path()
     with open(jpath, "a", encoding="utf-8") as f:
         _write(f, op="start", kind="zip", root=t.source, folders=sum(1 for x in t.folders.values() if x["new"] != x["orig"]))
-        res = ZR.rename_in_place(t.source, newname, progress)
+        try:
+            res = ZR.rename_in_place(t.source, newname, progress, cancel)
+        except ZR.ZipProblem as e:
+            _write(f, op="fail", src=t.source, error=str(e))
+            _write(f, op="end", done=0, failed=1)
+            raise
         _write(f, op="zip", src=res["backup"], dst=t.source, entries=res["renamed"])
         _write(f, op="end", done=1, failed=0)
     res["run"] = os.path.basename(jpath)

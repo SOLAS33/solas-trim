@@ -60,7 +60,7 @@ class App:
             try:
                 self.job.result = fn()
             except Exception as e:
-                self.job.error = str(e) if e.__class__.__name__ == "ZipProblem" else f"{type(e).__name__}: {e}"
+                self.job.error = str(e) if e.__class__.__name__ in ("ZipProblem", "Stopped") else f"{type(e).__name__}: {e}"
             finally:
                 self.job.running = False
         threading.Thread(target=go, daemon=True).start()
@@ -248,7 +248,12 @@ def r_apply(app, d):
 
         def prog(n, total, name):
             job.done, job.total, job.current = n, total, name
-        out = C.apply_zip(t, prog) if t.kind == "zip" else C.apply_folder(t, prog, lambda: job.stop)
+
+        def zprog(stage, done, total):                 # bytes, shown in MB
+            job.message = "Writing the new zip" if stage == "Writing" else "Checking the new zip against the original"
+            job.done, job.total, job.current = done >> 20, max(total >> 20, 1), "MB"
+        stop = lambda: job.stop
+        out = C.apply_zip(t, zprog, stop) if t.kind == "zip" else C.apply_folder(t, prog, stop)
         with app.lock:                                 # read it again, so the window shows what is there now
             app.tree = C.scan_zip(t.source, app.mem.settings.get("extract_to") or "") if t.kind == "zip" else C.scan_folder(t.root + os.sep)
             app.replan()

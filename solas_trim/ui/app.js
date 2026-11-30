@@ -89,7 +89,10 @@ async function watch() {
     try { j = await api("job"); } catch (e) { fail(e); break; }
     const pctDone = j.total ? Math.round(100 * j.done / j.total) : 0;
     $("#progBar").style.width = (j.total ? pctDone : 100) + "%";
-    $("#progText").textContent = `${j.message || "Working"}… ${j.total ? `${fmt(j.done)} of ${fmt(j.total)}` : (j.done ? plural(j.done, "item") : "")}${j.current ? " · " + j.current : ""}`;
+    const mb = j.current === "MB";
+    $("#progText").textContent = mb
+      ? `${j.message}… ${fmt(j.done)} of ${fmt(j.total)} MB (${pctDone}%)`
+      : `${j.message || "Working"}… ${j.total ? `${fmt(j.done)} of ${fmt(j.total)}` : (j.done ? plural(j.done, "item") : "")}${j.current ? " · " + j.current : ""}`;
     if (!j.running) break;
     await new Promise(r => setTimeout(r, 300));
   }

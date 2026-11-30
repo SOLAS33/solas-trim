@@ -1,6 +1,6 @@
 # Solas Trim
 
-Finds every path that is too long for Windows, or close to it, and suggests shorter folder names to bring them back under the limit. Works on folders and on zip files, including password-protected zips.
+Finds every path that is too long for Windows, or close to it, and suggests shorter folder names to bring them back under the limit. Works on folders and on zip files, including password-protected and very large (over 4 GB) zips.
 
 Free and open source (MIT). Windows 10 and 11. One `.exe`, no install. A sister tool of Solas Rubric (renames files by rules) and Solas Marshal (sorts videos into folders).
 
@@ -47,12 +47,16 @@ Each folder gets the gentlest change that brings its paths within the target. Th
 A zip can have its folders renamed without being unpacked, and **password-protected zips work without the password**:
 - **Why no password is needed:** a zip stores its file and folder names unlocked, even when the files are encrypted (ZipCrypto or AES).
 - **What happens:** the zip is written again with the new names, and every file's packed, encrypted bytes are copied across unchanged.
-- **The check:** the new zip is read back and checked entry by entry (names, CRCs, sizes). Only then is the original renamed to `name (before Solas Trim).zip` and the new one put in its place.
+- **The check:** the new zip is read back in full: every entry's name, CRC and sizes, and every file's packed bytes compared with the original's by checksum. Only then is the original renamed to `name (before Solas Trim).zip` and the new one put in its place.
 - **Undo:** puts the original back.
+
+**Large zips:** archives over 4 GB, files over 4 GB and archives with over 65,535 entries (Zip64) are supported.
+- Files are copied in chunks, so memory use stays small whatever the size.
+- The drive needs free space for a second copy while it works; this is checked before anything starts.
+- A 20 GB archive takes several minutes to write and then to check, with progress shown in MB. Stop leaves the original untouched.
 
 **Not supported yet:**
 - zips that encrypt their list of names too;
-- Zip64 archives (over 4 GB or 65,535 entries);
 - archives split over several files;
 - `.7z` and `.rar`.
 
